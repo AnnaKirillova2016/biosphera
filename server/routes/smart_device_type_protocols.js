@@ -1,0 +1,65 @@
+import express from 'express';
+import { getConnection } from '../config/database.js';
+import { authMiddleware } from '../middleware/auth.js';
+import { checkPermission } from '../middleware/rbac.js';
+
+const router = express.Router();
+
+// GET all
+router.get('/', authMiddleware, checkPermission('view_smart_device_type_protocols'), async (req, res, next) => {
+    let conn;
+    try {
+        conn = await getConnection();
+        const sql = `
+      SELECT s.device_type_id, s.protocol_id, dt.name AS device_type_name, cp.name AS protocol_name
+      FROM smart_device_type_protocols s
+      LEFT JOIN smart_device_types dt ON s.device_type_id = dt.id
+      LEFT JOIN communication_protocols cp ON s.protocol_id = cp.id
+    `;
+        const rows = await conn.query(sql);
+        res.json(rows);
+    } catch (err) { next(err); } finally { if (conn) conn.release(); }
+});
+
+// GET by device_type_id & protocol_id
+router.get('/:device_type_id/:protocol_id', authMiddleware, checkPermission('view_smart_device_type_protocols'), async (req, res, next) => {
+    const { device_type_id, protocol_id } = req.params;
+    let conn;
+    try {
+        conn = await getConnection();
+        const sql = `
+      SELECT s.device_type_id, s.protocol_id, dt.name AS device_type_name, cp.name AS protocol_name
+      FROM smart_device_type_protocols s
+      LEFT JOIN smart_device_types dt ON s.device_type_id = dt.id
+      LEFT JOIN communication_protocols cp ON s.protocol_id = cp.id
+      WHERE s.device_type_id=? AND s.protocol_id=?
+    `;
+        const rows = await conn.query(sql, [device_type_id, protocol_id]);
+        if (rows.length === 0) return res.status(404).json({ message: 'Not found' });
+        res.json(rows[0]);
+    } catch (err) { next(err); } finally { if (conn) conn.release(); }
+});
+
+// CREATE
+router.post('/', authMiddleware, checkPermission('create_smart_device_type_protocols'), async (req, res, next) => {
+    const { device_type_id, protocol_id } = req.body;
+    let conn;
+    try {
+        conn = await getConnection();
+        await conn.query('INSERT INTO smart_device_type_protocols (device_type_id, protocol_id) VALUES (?, ?)', [device_type_id, protocol_id]);
+        res.json({ message: 'Created' });
+    } catch (err) { next(err); } finally { if (conn) conn.release(); }
+});
+
+// DELETE
+router.delete('/:device_type_id/:protocol_id', authMiddleware, checkPermission('delete_smart_device_type_protocols'), async (req, res, next) => {
+    const { device_type_id, protocol_id } = req.params;
+    let conn;
+    try {
+        conn = await getConnection();
+        await conn.query('DELETE FROM smart_device_type_protocols WHERE device_type_id=? AND protocol_id=?', [device_type_id, protocol_id]);
+        res.json({ message: 'Deleted' });
+    } catch (err) { next(err); } finally { if (conn) conn.release(); }
+});
+
+export default router;
